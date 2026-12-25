@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Переброс: файлы между устройствами</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d1528;--panel:#17233f;--line:#2e416b;--text:#f1f5ff;--mute:#a6b5d8;--accent:#ffc54d;--ok:#4ee69a;--err:#ff7b7b}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 420px at 50% -80px,#2b3f78,transparent) var(--bg);color:var(--text);font:16px/1.5 Onest,system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:880px;margin:auto;padding:16px 16px 40px}
+h1,.code{font-family:Unbounded,system-ui,sans-serif}
+h1{font-size:2rem;margin:12px 0;text-align:center}h2{font-size:1.1rem;margin:0 0 12px}
+.bridge{display:flex;align-items:center;gap:12px;max-width:380px;margin:20px auto 12px;color:var(--mute)}
+.pc,.ph{border:4px solid currentColor;flex:none}.pc{width:72px;height:50px;border-radius:8px;border-bottom-width:10px}.ph{width:36px;height:62px;border-radius:10px}
+.wire{flex:1;height:4px;background:repeating-linear-gradient(90deg,currentColor 0 10px,transparent 10px 20px)}
+.ok .bridge{color:var(--ok)}.ok .wire{background:currentColor;box-shadow:0 0 14px currentColor}
+.ok:has(progress) .wire{background:repeating-linear-gradient(90deg,var(--accent) 0 10px,transparent 10px 20px);animation:flow .5s linear infinite}
+@keyframes flow{to{background-position:20px 0}}
+@media(prefers-reduced-motion:reduce){.wire{animation:none!important}}
+#status{width:fit-content;max-width:100%;margin:auto;padding:8px 18px;border-radius:99px;background:var(--panel);color:var(--mute);text-align:center}
+#status.ok{color:var(--ok)}#status.err{color:var(--err)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;margin-top:16px;box-shadow:0 18px 40px #0005}
+.grid,#share{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 16px}
+.code{display:flex;justify-content:center;gap:10px;font-size:2.4rem;color:var(--accent)}
+.code b{width:60px;padding:10px 0;text-align:center;background:var(--bg);border-radius:14px;border-bottom:4px solid var(--accent)}
+#qr{width:204px;min-height:204px;margin:18px auto 8px;padding:12px;background:#fff;border-radius:18px}
+button,input,textarea{font:inherit;color:inherit;border-radius:16px;border:2px solid var(--line);background:var(--bg);width:100%}
+button{min-height:56px;font-weight:600;cursor:pointer;padding:8px 16px;margin-top:10px}
+button:active{transform:scale(.97)}button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--accent);border-color:var(--accent);color:#1b1400}
+input,textarea{padding:14px}#input{font:600 2rem Unbounded,system-ui;text-align:center;letter-spacing:.3em}
+textarea{min-height:110px;resize:vertical}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#drop{border:3px dashed var(--line);text-align:center;align-content:center}
+#drop.over{border-color:var(--accent);background:#2b3f6c}
+ul{list-style:none;margin:0;padding:0}
+li{position:relative;border-top:1px solid var(--line);padding:14px 0 14px 52px;overflow-wrap:anywhere}
+li::before{content:attr(data-icon);position:absolute;left:0;top:14px;width:40px;height:40px;display:grid;place-items:center;background:var(--bg);border-radius:12px;font-size:20px}
+li p{margin:4px 0;white-space:pre-wrap}li img,li video{display:block;max-width:100%;max-height:220px;border-radius:12px;margin-top:8px}
+a{color:var(--accent)}small{color:var(--mute);display:block}
+progress{appearance:none;width:100%;height:10px;border:0;border-radius:9px;overflow:hidden;background:var(--bg)}
+progress::-webkit-progress-bar{background:var(--bg)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));max-width:500px;margin:auto;background:var(--text);color:var(--bg);padding:14px;border-radius:16px;text-align:center;z-index:2}
+</style>
+</head>
+<body>
+<main>
+  <h1>Переброс</h1>
+  <div class="bridge" aria-hidden="true"><i class="pc"></i><i class="wire"></i><i class="ph"></i></div>
+  <div id="status" role="status">Запуск…</div>
+  <button class="main" id="again" hidden>Подключиться снова</button>
+
+  <div class="grid" id="setup">
+    <section>
+      <h2>Мой код подключения</h2>
+      <div class="code" id="code">····</div>
+      <div id="qr"></div>
+      <small id="hint">Наведите камеру телефона на QR-код</small>
+      <button id="copyLink" disabled>Скопировать ссылку</button>
+    </section>
+    <section>
+      <h2>Подключиться к другому устройству</h2>
+      <input id="input" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="Код другого устройства" autocomplete="off">
+      <button class="main" id="connect" disabled>Подключиться</button>
+      <button id="retry" hidden>Перезагрузить страницу</button>
+    </section>
+  </div>
+
+  <div id="share" hidden>
+    <section id="drop">
+      <h2>Отправить файлы</h2>
+      <small>Перетащите их сюда или выберите на устройстве</small>
+      <button class="main" id="pick">Выбрать файл</button>
+      <input type="file" id="file" multiple hidden>
+    </section>
+    <section>
+      <h2>Отправить текст или ссылку</h2>
+      <textarea id="text" placeholder="Вставьте текст или ссылку" aria-label="Текст для отправки"></textarea>
+      <button class="main" id="send">Отправить текст</button>
+      <button id="bye">Отключиться</button>
+    </section>
+  </div>
+
+  <section>
+    <h2>История</h2>
+    <small id="empty">Здесь появятся отправленные и полученные файлы и сообщения.</small>
+    <ul id="log"></ul>
+  </section>
+</main>
+<div id="toast" role="alert" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const PREFIX = 'perebros-7f3k9-', CHUNK = 64 * 1024;
+const $ = id => document.getElementById(id);
+let peer, conn = null, myCode = '', link = '', rx = null, timer, toastTimer;
+let lastCode = '', lock;
+let queue = Promise.resolve();
+const pending = new Map();           // незавершённые передачи: id → карточка
+let target = new URLSearchParams(location.search).get('code');
+
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 5000);
+}
+function status(msg, cls = '') {
+  $('status').textContent = msg;
+  $('status').className = cls;
+  document.body.className = cls;
+}
+function fail(msg) { status(msg, 'err'); toast(msg); }
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = document.createElement('textarea');
+    t.value = text; document.body.append(t); t.select();
+    const ok = document.execCommand('copy'); t.remove();
+    if (!ok) return toast('Не удалось скопировать. Выделите текст вручную.');
+  }
+  toast('Скопировано');
+}
+
+function el(tag, text, parent) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  parent?.append(e);
+  return e;
+}
+function card(title, note, icon = '💬') {
+  const li = el('li', '');
+  li.dataset.icon = icon;
+  el('strong', title, li);
+  const info = el('small', note, li);
+  $('log').prepend(li);
+  $('empty').hidden = true;
+  return { li, info };
+}
+function fileCard(out, name, size) {
+  const ext = name.split('.').pop().toLowerCase();
+  const icon = /^(jpe?g|png|gif|webp|heic)$/.test(ext) ? '🖼️' : /^(mp4|mov|mkv|webm)$/.test(ext) ? '🎬' : /^(mp3|wav|m4a|ogg)$/.test(ext) ? '🎵' : /^(zip|rar|7z)$/.test(ext) ? '🗜️' : ext === 'apk' ? '📦' : '📄';
+  const c = card(name, '', icon);
+  let start;
+  const label = (out ? 'Отправка' : 'Получение') + ', ' +
+    (size < 1048576 ? (size / 1024).toFixed(1) + ' КБ' : (size / 1048576).toFixed(1) + ' МБ');
+  c.info.textContent = label + ': в очереди';
+  const bar = el('progress', '', c.li);
+  bar.max = 100; bar.value = 0;
+  c.progress = part => {
+    bar.value = Math.floor(part * 100);
+    start ??= { time: Date.now(), part };
+    const sec = (Date.now() - start.time) / 1000, sent = part - start.part;
+    const extra = sec > 1 && sent > 0 ? `, ${(sent * size / sec / 1048576).toFixed(1)} МБ/с, осталось ${Math.ceil((1 - part) * sec / sent)} с` : '';
+    c.info.textContent = label + ': ' + bar.value + '%' + extra;
+  };
+  c.done = text => { c.info.textContent = text; bar.remove(); };
+  c.fail = () => { c.info.textContent = 'Передача прервана. Отправьте файл ещё раз.'; bar.remove(); };
+  return c;
+}
+function textCard(text, out) {
+  const c = card(out ? 'Вы отправили' : 'Вам прислали', '');
+  el('p', text, c.li);
+  if (/^https?:\/\/\S+$/.test(text.trim())) {
+    const a = el('a', 'Открыть ссылку', c.li);
+    a.href = text.trim(); a.target = '_blank'; a.rel = 'noopener noreferrer';
+  }
+  if (!out) el('button', 'Копировать', c.li).onclick = () => copy(text);
+}
+
+function setBusy(busy) {
+  $('connect').disabled = busy || !peer?.open;
+}
+function drop(msg) {
+  const old = conn;
+  if (!old) return;
+  conn = null; rx = null;
+  clearTimeout(timer);
+  pending.forEach(c => c.fail()); pending.clear();
+  queue = Promise.resolve();
+  old.close();
+  lock?.release().catch(() => {});
+  $('again').hidden = !lastCode;
+  $('share').hidden = true;
+  $('setup').hidden = false;
+  setBusy(false);
+  fail(msg);
+}
+
+function attach(c) {
+  if (conn) {                        // уже заняты другим устройством
+    c.on('open', () => { c.send(JSON.stringify({ t: 'busy' })); setTimeout(() => c.close(), 500); });
+    return;
+  }
+  conn = c;
+  setBusy(true);
+  status('Подключаемся…');
+  timer = setTimeout(() => drop('Не удалось соединиться. Проверьте код и подключите оба устройства к одной сети Wi-Fi.'), 20000);
+  c.on('open', () => {
+    if (c !== conn) return;
+    clearTimeout(timer);
+    $('setup').hidden = true;
+    $('share').hidden = false;
+    status('Подключено', 'ok');
+    $('again').hidden = true;
+    stayAwake();
+  });
+  c.on('data', d => { if (c === conn) onData(d); });
+  c.on('close', () => { if (c === conn) drop('Соединение разорвано. Подключитесь заново.'); });
+  c.on('error', () => { if (c === conn) drop('Ошибка соединения. Подключитесь заново.'); });
+  c.on('iceStateChanged', s => {
+    if (c === conn && (s === 'failed' || s === 'closed')) drop('Связь потеряна. Проверьте сеть и подключитесь заново.');
+  });
+}
+
+function connect(code) {
+  if (conn) return;
+  if (!/^\d{4}$/.test(code)) return fail('Введите 4 цифры.');
+  if (code === myCode) return fail('Это ваш собственный код. Введите код другого устройства.');
+  if (!peer?.open) return fail('Нет связи с сервером подключения. Подождите пару секунд.');
+  lastCode = code;
+  attach(peer.connect(PREFIX + code, { reliable: true, serialization: 'raw' }));
+}
+
+function onData(d) {
+  if (typeof d !== 'string') {       // кусок файла
+    if (!rx) return;
+    rx.buf.push(d);
+    rx.got += d.byteLength;
+    rx.held += d.byteLength;
+    if (rx.held > 8e6) { rx.parts.push(new Blob(rx.buf)); rx.buf = []; rx.held = 0; }
+    rx.ui.progress(rx.size ? rx.got / rx.size : 1);
+    return;
+  }
+  const m = JSON.parse(d);
+  if (m.t === 'text') textCard(m.text, false);
+  if (m.t === 'busy') drop('Это устройство уже подключено к другому.');
+  if (m.t === 'bye') drop('Другое устройство отключилось.');
+  if (m.t === 'meta') {
+    rx = { ...m, got: 0, held: 0, buf: [], parts: [], ui: fileCard(false, m.name, m.size) };
+    pending.set(m.id, rx.ui);
+  }
+  if (m.t === 'abort') { pending.get(m.id)?.fail(); pending.delete(m.id); rx = null; }
+  if (m.t === 'ack') { pending.get(m.id)?.done('Доставлено'); pending.delete(m.id); }
+  if (m.t === 'end' && rx) {
+    if (rx.got !== rx.size) { rx.ui.fail(); }
+    else {
+      const url = URL.createObjectURL(new Blob([...rx.parts, ...rx.buf], { type: rx.mime || 'application/octet-stream' }));
+      const name = rx.name;
+      const save = () => {
+        const a = document.createElement('a');
+        a.href = url; a.download = name;
+        document.body.append(a); a.click(); a.remove();
+      };
+      rx.ui.done('Получено');
+      el('button', 'Сохранить', rx.ui.li).onclick = save;
+      const kind = rx.mime.split('/')[0];
+      if (kind === 'image' || kind === 'video') {
+        const view = el(kind === 'image' ? 'img' : 'video', '', rx.ui.li);
+        view.src = url; view.controls = true; view.alt = name;
+      }
+      const file = new File([...rx.parts, ...rx.buf], name, { type: rx.mime });
+      if (navigator.canShare?.({ files: [file] }))
+        el('button', 'Поделиться', rx.ui.li).onclick = () => navigator.share({ files: [file] }).catch(() => {});
+      navigator.vibrate?.(100);
+      save();
+      conn.send(JSON.stringify({ t: 'ack', id: rx.id }));
+    }
+    pending.delete(rx.id);
+    rx = null;
+  }
+}
+
+// не даём экрану погаснуть, пока устройства соединены
+function stayAwake() {
+  navigator.wakeLock?.request('screen').then(l => lock = l).catch(() => {});
+}
+addEventListener('visibilitychange', () => { if (!document.hidden && conn?.open) stayAwake(); });
+addEventListener('paste', e => { if (conn?.open && e.clipboardData.files.length) sendFiles([...e.clipboardData.files]); });
+
+// ждём, пока буфер канала освободится, чтобы не переполнить его
+function drain(dc) {
+  if (dc.bufferedAmount < 4e6) return;
+  dc.bufferedAmountLowThreshold = 1e6;
+  return new Promise(done => {
+    dc.addEventListener('bufferedamountlow', done, { once: true });
+    dc.addEventListener('close', done, { once: true });
+  });
+}
+async function sendFile(c, file, id, ui) {
+  if (c !== conn) return;
+  try {
+    c.send(JSON.stringify({ t: 'meta', id, name: file.name, size: file.size, mime: file.type }));
+    for (let at = 0; at < file.size; at += CHUNK) {
+      const buf = await file.slice(at, at + CHUNK).arrayBuffer();
+      await drain(c.dataChannel);
+      if (c !== conn) return;
+      c.send(buf);
+      ui.progress(Math.max(0, at + buf.byteLength - c.dataChannel.bufferedAmount) / file.size);
+    }
+    c.send(JSON.stringify({ t: 'end', id }));
+  } catch {
+    if (c !== conn) return;
+    c.send(JSON.stringify({ t: 'abort', id }));
+    ui.fail(); pending.delete(id);
+    toast('Не удалось прочитать или отправить файл: ' + file.name);
+  }
+}
+function sendFiles(files) {
+  const c = conn;
+  if (!c?.open) return fail('Сначала подключите второе устройство.');
+  for (const file of files) {
+    const id = Math.random().toString(36).slice(2);
+    const ui = fileCard(true, file.name, file.size);
+    pending.set(id, ui);
+    queue = queue.then(() => sendFile(c, file, id, ui));
+  }
+}
+
+function start() {
+  myCode = String(Math.floor(1000 + Math.random() * 9000));
+  peer = new Peer(PREFIX + myCode);
+  peer.on('open', () => {
+    const url = new URL(location.href);
+    url.search = '?code=' + myCode; url.hash = '';
+    link = url.href;
+    $('code').replaceChildren(...[...myCode].map(n => el('b', n)));
+    $('qr').textContent = '';
+    new QRCode($('qr'), { text: link, width: 180, height: 180 });
+    if (location.protocol === 'file:') $('hint').textContent = 'Чтобы QR-код и ссылка работали, разместите файл на хостинге.';
+    $('copyLink').disabled = false;
+    if (!conn) { status('Готово к подключению'); setBusy(false); }
+    if (target) {
+      history.replaceState(null, '', location.pathname);
+      connect(target); target = null;
+    }
+  });
+  peer.on('connection', attach);
+  peer.on('disconnected', () => setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000));
+  peer.on('error', e => {
+    if (e.type === 'unavailable-id') { peer.destroy(); start(); }
+    else if (e.type === 'peer-unavailable') drop('Код не найден. Проверьте цифры и убедитесь, что страница на втором устройстве открыта.');
+    else if (e.type === 'browser-incompatible') fail('Этот браузер не поддерживает прямую передачу. Откройте в Chrome или Safari.');
+    else if (!conn?.open) { fail('Нет связи с сервером подключения. Проверьте интернет и перезагрузите страницу.'); $('retry').hidden = false; }
+  });
+}
+
+$('copyLink').onclick = () => copy(link);
+$('connect').onclick = () => connect($('input').value);
+$('input').oninput = e => e.target.value = e.target.value.replace(/\D/g, '');
+$('input').onkeydown = e => { if (e.key === 'Enter') connect(e.target.value); };
+$('again').onclick = () => connect(lastCode);
+$('retry').onclick = () => location.reload();
+$('pick').onclick = () => $('file').click();
+$('file').onchange = e => { sendFiles([...e.target.files]); e.target.value = ''; };
+$('send').onclick = () => {
+  const text = $('text').value;
+  if (!text.trim()) return;
+  if (!conn?.open) return fail('Нет соединения.');
+  if (new Blob([text]).size > 50000) return toast('Текст слишком длинный. Отправьте его файлом.');
+  conn.send(JSON.stringify({ t: 'text', text }));
+  textCard(text, true);
+  $('text').value = '';
+};
+$('bye').onclick = () => { conn?.send(JSON.stringify({ t: 'bye' })); setTimeout(() => drop('Вы отключились.'), 200); };
+addEventListener('pagehide', () => { if (conn?.open) conn.send(JSON.stringify({ t: 'bye' })); });
+
+// без этих обработчиков браузер откроет брошенный файл вместо отправки
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  if (e.dataTransfer.files.length) sendFiles([...e.dataTransfer.files]);
+});
+
+if (window.Peer && window.QRCode) start();
+else { fail('Не загрузились библиотеки. Проверьте интернет и перезагрузите страницу.'); $('retry').hidden = false; }
+</script>
+</body>
+</html>
